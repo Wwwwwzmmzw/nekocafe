@@ -675,7 +675,7 @@ const N_CAFE = 5;
 const CAFE_CAP = [50, 100, 150, 200, 250];
 const CAFE_BASE_PRICE = [100, 300, 900, 2700, 8100];     // B_cafe 基础客单价
 const CAFE_ENV0 = [40, 55, 72, 92, 115];                 // 初始环境值
-const CAFE_EREF = [230, 400, 585, 775, 1020];            // 环境参考值（满配 × 0.75 取整到 5，见 tests/balance.mjs）
+const CAFE_EREF = [175, 415, 750, 1180, 1705];           // 环境参考值（满配 235/553/998/1571/2272 的 75%，取整到 5）
 const CAFE_DECOR = [5, 10, 15, 20, 25];                  // 装修项目数
 const CAFE_LEVEL = [0.4776, 1.778, 6.2277, 21.4431, 66.5901]; // 整店价格水平 LEVEL（由 tests/balance.mjs 校准，v0.5 总 12.35h）
 const CAFE_UNLOCK_PRICE = [19720, 144500, 728790, 6075552];      // 猫咖 2~5 解锁价（同由校准产出）
@@ -695,6 +695,7 @@ const ATTRACT_LOW = 0.5;
 const ATTRACT_ZERO = 0.0;
 const SHAMPOO_BONUS_PER_LEVEL = 0.10;  // 清洁剂：每瓶 +0.10 吸引力/只（仅洗过澡且心情 ≥ 50%）
 const ATTRACT_PER_MINUTE = 1;          // 1 点吸引力 = 每分钟 1 位顾客
+const FIRST_CUSTOMER_DELAY_S = 5;   // 开张后第 5 秒就来第一位客人
 const SECONDS_PER_MINUTE = 60;
 
 // ── 脏乱（计划书 4.3 / 6.4.5）────────────────────────────────────────────
@@ -768,8 +769,8 @@ const GROWTH_FIXED = 1.30;        // 固定链条（发电站 / 收集箱 / 工�
 const AUTOBATH_CAT_MULT = 1.0;    // 自动洗澡机 = 该店最后一只猫的价格 × 1.0
 
 // 装修第 d 项（d 从 0 起）：环境值 +6.0 + 0.8d；价格见 ANCHOR.decorBase/decorGrow*
-const DECOR_ENV_BASE = 6.0;
-const DECOR_ENV_STEP = 0.8;
+const DECOR_ENV_BASE = 5.0;
+const DECOR_ENV_STEP = 5.0;   // 第 d 项装修的环境值 = BASE + STEP×d = 5,10,15,…
 
 // ── 离线结算（计划书 9.3 / 护栏 G8）───────────────────────────────────
 const OFFLINE_RATE = 0.5;         // 离线收益系数 50%
@@ -806,18 +807,18 @@ const CAFE_ITEM_COUNT = {
 //   noBulk: true → 不提供"一次买 5 次"按钮（作者：扫地机器人只能一台一台买）
 const ITEM_SPECS = [
   { key: 'cat',      name: '小猫',         group: 'cat',   price: 'anchor', anchor: 'cat',      growth: 'ladder', count: 'cap',      env: 0,  demand: 0,  supply: 0, unlock: '' },
-  { key: 'plant',    name: '发电站',       group: 'power',   price: 'anchor', anchor: 'plant',    growth: 'fixed',  count: 'table',    env: 3,  demand: 0,  supply: PLANT_SUPPLY_PER_LEVEL, unlock: 'cat>=3' },
-  { key: 'poopgen',  name: '猫屎发电机',   group: 'power',   price: 'anchor', anchor: 'poopgen',  growth: 'fixed',  count: 'table',    env: 4,  demand: 0,  supply: 0,  unlock: 'scoop>=1' },
+  { key: 'plant',    name: '发电站',       group: 'power',   price: 'anchor', anchor: 'plant',    growth: 'fixed',  count: 'table',    env: -2,  demand: 0,  supply: PLANT_SUPPLY_PER_LEVEL, unlock: 'cat>=3' },
+  { key: 'poopgen',  name: '猫屎发电机',   group: 'power',   price: 'anchor', anchor: 'poopgen',  growth: 'fixed',  count: 'table',    env: 0,  demand: 0,  supply: 0,  unlock: 'scoop>=1' },
 
   { key: 'litter',   name: '猫砂盆',       group: 'poop',   price: 'anchor', anchor: 'litter',   growth: 'ladder', count: 'cap',      env: 2,  demand: 0,  supply: 0,  unlock: 'cat>=10' },
-  { key: 'scoop',    name: '自动铲屎器',   group: 'poop',   price: 'anchor', anchor: 'scoop',    growth: 'fixed',  count: 'table',    env: 8,  demand: DEMAND_SCOOP, supply: 0, unlock: 'litter_full' },
+  { key: 'scoop',    name: '自动铲屎器',   group: 'poop',   price: 'anchor', anchor: 'scoop',    growth: 'fixed',  count: 'table',    env: 0,  demand: DEMAND_SCOOP, supply: 0, unlock: 'litter_full' },
 
   { key: 'broom',    name: '扫把',         group: 'hair',   price: 'anchor', anchor: 'broom',    growth: 'fixed',  count: 'table',    env: 3,  demand: 0,  supply: 0,  unlock: 'cat>=5' },
   { key: 'hairbox',  name: '猫毛收集箱',   group: 'hair',   price: 'anchor', anchor: 'hairbox',  growth: 'fixed',  count: 'table',    env: 3,  demand: 0,  supply: 0,  unlock: 'broom>=1' },
   // 作者 v0.3：粘毛器的解锁条件只显示"需猫毛收集箱 ≥ 1"
   { key: 'roller',   name: '粘毛器',       group: 'hair',   price: 'anchor', anchor: 'roller',   growth: 'fixed',  count: 'table',    env: 6,  demand: 0,  supply: 0,  unlock: 'hairbox>=1' },
-  { key: 'workshop', name: '猫毛毡工坊',   group: 'hair',   price: 'anchor', anchor: 'workshop', growth: 'fixed',  count: 'table',    env: 6,  demand: DEMAND_WORKSHOP_PER_LEVEL, supply: 0, unlock: 'roller>=1' },
-  { key: 'vacuum',   name: '扫地机器人',   group: 'hair',   price: 'anchor', anchor: 'vacuum',   growth: 'fixed',  count: 'table',    env: 6,  demand: DEMAND_VACUUM_PER_MACHINE, supply: 0, unlock: 'vacuum', noBulk: true },
+  { key: 'workshop', name: '猫毛毡工坊',   group: 'hair',   price: 'anchor', anchor: 'workshop', growth: 'fixed',  count: 'table',    env: -5,  demand: DEMAND_WORKSHOP_PER_LEVEL, supply: 0, unlock: 'roller>=1' },
+  { key: 'vacuum',   name: '扫地机器人',   group: 'hair',   price: 'anchor', anchor: 'vacuum',   growth: 'fixed',  count: 'table',    env: 0,  demand: DEMAND_VACUUM_PER_MACHINE, supply: 0, unlock: 'vacuum', noBulk: true },
 
   { key: 'tub',      name: '猫用浴盆',     group: 'bath',   price: 'tub',    anchor: '',         growth: 'tub',    count: 'table',    env: 4,  demand: 0,  supply: 0,  unlock: 'cat>=10' },
   { key: 'shampoo',  name: '洗澡用清洁剂', group: 'bath',   price: 'shampoo',anchor: '',         growth: 'tub',    count: 'table',    env: 3,  demand: 0,  supply: 0,  unlock: 'tub>=1' },
@@ -850,7 +851,7 @@ const CAT_NAMES = [
 ];
 
 
-  Object.assign(exports, { VERSION, TICK_MS, MAX_SUBSTEP_S, SAVE_SECONDS, SAVE_KEY, SAVE_BAK_KEY, TIME_SCALES, DEFAULT_TIME_SCALE, N_CAFE, CAFE_CAP, CAFE_BASE_PRICE, CAFE_ENV0, CAFE_EREF, CAFE_DECOR, CAFE_LEVEL, CAFE_UNLOCK_PRICE, CAFE_DEFAULT_NAME, MOOD_MAX, MOOD_DECAY_PER_S, CLICK_RESTORE, TOY_MOOD_DECAY_PER_LEVEL, MOOD_CLICK_COOLDOWN_S, MOOD_GOOD_THRESHOLD, ATTRACT_GOOD, ATTRACT_LOW, ATTRACT_ZERO, SHAMPOO_BONUS_PER_LEVEL, ATTRACT_PER_MINUTE, SECONDS_PER_MINUTE, POOP_INTERVAL_S, HAIR_INTERVAL_S, DIRTY_INTERVAL_S, DIRT_POOP_PER_PILE, DIRT_POOP_CAP_PER_CAT, DIRT_HAIR_PER_UNIT, DIRT_HAIR_CAP_PER_CAT, DIRT_PER_DIRTY_CAT, LITTER_CAPACITY_PER_LEVEL, HAIRBOX_CAPACITY, BATH_SECONDS, AUTOBATH_TUB_PER_MACHINE, AUTOBATH_CAT_PER_MACHINE, AUTOBATH_SECONDS, TUB_RATIO, SHAMPOO_COUNT, FRAGRANCE_SECONDS_PER_LEVEL, FRAGRANCE_ATTRACT_BONUS, ENV_FLOOR, ENV_CEIL, WORKSHOP_BONUS_PER_LEVEL, WORKSHOP_HAIR_PER_LEVEL_S, WORKSHOP_SMOOTH_S, VACUUM_HAIR_PER_MACHINE_S, VACUUM_CAT_PER_MACHINE, PLANT_SUPPLY_PER_LEVEL, POOPGEN_SUPPLY_PER_CAT_LEVEL, DEMAND_SCOOP, DEMAND_WORKSHOP_PER_LEVEL, DEMAND_VACUUM_PER_MACHINE, DEMAND_AUTOBATH_PER_MACHINE, ANCHOR, LADDER, GROWTH_CAP, GROWTH_FIXED, AUTOBATH_CAT_MULT, DECOR_ENV_BASE, DECOR_ENV_STEP, OFFLINE_RATE, OFFLINE_CAP_HOURS, OFFLINE_STEP_S, CAFE_ITEM_COUNT, ITEM_SPECS, GROUP_ORDER, DECOR_NAMES, CAT_NAMES });
+  Object.assign(exports, { VERSION, TICK_MS, MAX_SUBSTEP_S, SAVE_SECONDS, SAVE_KEY, SAVE_BAK_KEY, TIME_SCALES, DEFAULT_TIME_SCALE, N_CAFE, CAFE_CAP, CAFE_BASE_PRICE, CAFE_ENV0, CAFE_EREF, CAFE_DECOR, CAFE_LEVEL, CAFE_UNLOCK_PRICE, CAFE_DEFAULT_NAME, MOOD_MAX, MOOD_DECAY_PER_S, CLICK_RESTORE, TOY_MOOD_DECAY_PER_LEVEL, MOOD_CLICK_COOLDOWN_S, MOOD_GOOD_THRESHOLD, ATTRACT_GOOD, ATTRACT_LOW, ATTRACT_ZERO, SHAMPOO_BONUS_PER_LEVEL, ATTRACT_PER_MINUTE, FIRST_CUSTOMER_DELAY_S, SECONDS_PER_MINUTE, POOP_INTERVAL_S, HAIR_INTERVAL_S, DIRTY_INTERVAL_S, DIRT_POOP_PER_PILE, DIRT_POOP_CAP_PER_CAT, DIRT_HAIR_PER_UNIT, DIRT_HAIR_CAP_PER_CAT, DIRT_PER_DIRTY_CAT, LITTER_CAPACITY_PER_LEVEL, HAIRBOX_CAPACITY, BATH_SECONDS, AUTOBATH_TUB_PER_MACHINE, AUTOBATH_CAT_PER_MACHINE, AUTOBATH_SECONDS, TUB_RATIO, SHAMPOO_COUNT, FRAGRANCE_SECONDS_PER_LEVEL, FRAGRANCE_ATTRACT_BONUS, ENV_FLOOR, ENV_CEIL, WORKSHOP_BONUS_PER_LEVEL, WORKSHOP_HAIR_PER_LEVEL_S, WORKSHOP_SMOOTH_S, VACUUM_HAIR_PER_MACHINE_S, VACUUM_CAT_PER_MACHINE, PLANT_SUPPLY_PER_LEVEL, POOPGEN_SUPPLY_PER_CAT_LEVEL, DEMAND_SCOOP, DEMAND_WORKSHOP_PER_LEVEL, DEMAND_VACUUM_PER_MACHINE, DEMAND_AUTOBATH_PER_MACHINE, ANCHOR, LADDER, GROWTH_CAP, GROWTH_FIXED, AUTOBATH_CAT_MULT, DECOR_ENV_BASE, DECOR_ENV_STEP, OFFLINE_RATE, OFFLINE_CAP_HOURS, OFFLINE_STEP_S, CAFE_ITEM_COUNT, ITEM_SPECS, GROUP_ORDER, DECOR_NAMES, CAT_NAMES });
 };
 __defs['i18n'] = function (exports, __require) {
 // =============================================================================
@@ -866,7 +867,7 @@ const LANG_KEY = 'nekocafe.lang';
 
 const ja = {
   'app.title': '猫カフェ救済計画',
-  'app.badge': '開発版 v0.18',
+  'app.badge': '開発版 v0.19',
   'scene.title': 'ステージ',
   'scene.hint': '背景・道具・ねこ・獲得コインの演出がここに表示されます',
   'scene.more': '+{n} 匹',
@@ -896,6 +897,9 @@ const ja = {
   'btn.faster': '速度 +',
   'btn.save': 'セーブ',
   'btn.dev': '~ デバッグ',
+  'btn.delete': 'データ削除',
+  'toast.deleteArmed': 'もう一度押すとセーブを削除します',
+  'toast.deleted': 'セーブデータを削除しました',
   'btn.buy': '{n} コイン',
   'btn.bulk': '{n} コイン ×{times}',
   'btn.maxed': '上限',
@@ -1121,7 +1125,7 @@ const ja = {
 
 const zh = {
   'app.title': '猫咖拯救计划',
-  'app.badge': '开发版 v0.18',
+  'app.badge': '开发版 v0.19',
   'scene.title': '演出区',
   'scene.hint': '这里会显示背景、升级道具、小猫与实时获得的金币',
   'scene.more': '+{n} 只',
@@ -1151,6 +1155,9 @@ const zh = {
   'btn.faster': '流速 +',
   'btn.save': '保存',
   'btn.dev': '~ 调试',
+  'btn.delete': '删档',
+  'toast.deleteArmed': '再点一次就会删除存档',
+  'toast.deleted': '存档已删除',
   'btn.buy': '{n} 金币',
   'btn.bulk': '{n} 金币 ×{times}',
   'btn.maxed': '已满',
@@ -1463,6 +1470,7 @@ function makeCafe(index, unlocked, name) {
     autobathProgress: 0,                 // 自动洗澡机累加器（秒）
     wsActive: 0,                         // 工坊有效倍率的平滑开关 0~1（见 clean.js）
     custProgress: 0,                     // 顾客到达累加器（满 1 位顾客就结算一次金币）
+    firstLeft: C.FIRST_CUSTOMER_DELAY_S, // 开张后第一位客人还有几秒到（开局不用干等 1 分钟）
     custPay: 0,                          // 上一位顾客付了多少金币（UI 显示"每位顾客"）
   };
 }
@@ -2207,11 +2215,7 @@ __defs['cafes'] = function (exports, __require) {
 // =============================================================================
 // cafes.js —— 购买、开设新猫咖、重命名、通关判定（唯一的"动作 → 状态变更"入口）
 //   规则：金币与电力全局互通；环境值、小猫、道具都是店内独立的（原始设定）。
-// =============================================================================
-const C = __require('constants');
-const { defsFor, cafeOpen, priceOfLevels, countOfSpec } = __require('economy');
-const { addCat } = __require('cats');
-const { pushLog } = __require('state');
+// =============================================================================const C = __require('constants');const { defsFor, cafeOpen, priceOfLevels, countOfSpec } = __require('economy');const { addCat } = __require('cats');const { pushLog } = __require('state');
 /** 某家店已购买的内容数（不含"开设这家店"的门票，也不含新店自带的那只猫）。 */
 function itemCountOf(state, c) {
   const cafe = state.cafes[c];
@@ -2324,6 +2328,7 @@ function unlockCafe(state, c) {
 
   state.coins -= price;
   cafe.unlocked = true;
+  cafe.firstLeft = C.FIRST_CUSTOMER_DELAY_S;   // 新店开张 5 秒后第一位客人
   cafe.items.cat = 1;
   const cat = addCat(state, c);            // 新店自带 1 只猫（心情 100、未脏）
   state.stats.buys += 1;
@@ -2388,6 +2393,7 @@ function snapshot(state) {
       workshopProgress: cafe.workshopProgress ?? 0,
       wsActive: cafe.wsActive ?? 0,
       custProgress: cafe.custProgress ?? 0,
+    firstLeft: cafe.firstLeft ?? 0,
       custPay: cafe.custPay ?? 0,
       autobathProgress: cafe.autobathProgress,
       env: {
@@ -2445,6 +2451,7 @@ function restore(save) {
       workshopProgress: num(src.workshopProgress, 0),
       wsActive: num(src.wsActive, 0),
       custProgress: num(src.custProgress, 0),
+      firstLeft: num(src.firstLeft, 0),
       custPay: num(src.custPay, 0),
       autobathProgress: num(src.autobathProgress, 0),
       cats: [],
@@ -3146,10 +3153,14 @@ function mountUI(game, actions) {
     return b;
   };
   ctrlBtn(t('btn.pause'), () => A.togglePause(), 'pause');
-  ctrlBtn(t('btn.slower'), () => A.adjustTimeScale(-1));
-  ctrlBtn(t('btn.faster'), () => A.adjustTimeScale(1));
+  // 发布版去掉「调流速」（作者 m09207 第 2 条）；开发版保留，方便检查
+  if (DEV) {
+    ctrlBtn(t('btn.slower'), () => A.adjustTimeScale(-1));
+    ctrlBtn(t('btn.faster'), () => A.adjustTimeScale(1));
+  }
   ctrlBtn(t('btn.save'), () => A.saveNow());
   ctrlBtn(`🌐 ${t('ui.lang')}`, () => A.toggleLang());          // 语言切换（默认日语）
+  ctrlBtn(t('btn.delete'), () => A.deleteSave());      // 删档（发布版也有，连点两次才生效）
   if (DEV) ctrlBtn(t('btn.dev'), () => document.body.classList.toggle('dev-on'));
   top.appendChild(ctrl);
 
@@ -4105,8 +4116,16 @@ function step(state, dt) {
     if (rate <= 0) continue;
     const pay = customerPayOf(state, c, power);
     cafe.custPay = pay;
-    cafe.custProgress += rate * dt;
     let guests = 0;
+    // 开张红利：第 5 秒先来一位客人（否则开局要干等 60 秒才凑够 1 位）
+    if ((cafe.firstLeft ?? 0) > 0) {
+      cafe.firstLeft -= dt;
+      if (cafe.firstLeft <= 0) {
+        cafe.firstLeft = 0;
+        guests += 1;
+      }
+    }
+    cafe.custProgress += rate * dt;
     while (cafe.custProgress >= 1 && guests < 100000) {
       cafe.custProgress -= 1;
       guests++;
@@ -4151,6 +4170,8 @@ function notify(key, params = null, kind = 'info') {
 
 const findCat = (state, cafeIndex, catId) =>
   state.cafes[cafeIndex]?.cats.find((c) => c.id === catId);
+
+let deleteArmedAt = 0;   // 删档二次确认的时间戳
 
 // ── 动作（UI 唯一入口）────────────────────────────────────────────────────
 const actions = {
@@ -4249,6 +4270,33 @@ const actions = {
       notify(r.ok ? 'toast.saved' : 'toast.saveFail', r.ok ? { kb: (r.bytes / 1024).toFixed(1) } : { msg: r.error }, r.ok ? 'info' : 'error');
     }
     return r;
+  },
+  /**
+   * 删档（作者 m09207 第 2 条）：连点两次才执行，避免误触。
+   * 只删存档键，语言键保留；删完立刻用新状态覆盖，避免刷新又读回旧档。
+   */
+  deleteSave() {
+    const now = Date.now();
+    if (!deleteArmedAt || now - deleteArmedAt > 3000) {
+      deleteArmedAt = now;
+      notify('toast.deleteArmed', null, 'warn');
+      return false;
+    }
+    deleteArmedAt = 0;
+    try {
+      const ls = window.localStorage;
+      ls.removeItem(C.SAVE_KEY);
+      ls.removeItem(`${C.SAVE_KEY}.backup`);
+      ls.removeItem(`${C.SAVE_KEY}.corrupt`);
+    } catch { /* 隐私模式忽略 */ }
+    game.state = createInitialState();
+    game.state.settings.lang = getLang();
+    syncPaused(false);
+    game.activeCafe = 0;
+    persist(game.state);
+    notify('toast.deleted', null, 'info');
+    render(game, actions);
+    return true;
   },
   addCoins(amount) {                       // 调试用
     game.state.coins += amount;

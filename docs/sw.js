@@ -1,5 +1,5 @@
 /* 猫カフェ救済計画 service worker（tools/bundle.mjs --release が生成） */
-const CACHE = 'nekocafe-20261201044407';
+const CACHE = 'nekocafe-20261201072006';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/favicon-32.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

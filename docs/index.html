@@ -605,6 +605,39 @@ body.fx-off #paw-layer { display: none; }
 body.paused .stage-pop { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .stage-pop { animation: none; opacity: 0; } }
 
+/* ── 二次确认弹窗 ─────────────────────────────────────────────────────── */
+.modal {
+  position: fixed; inset: 0;
+  background: rgba(120, 88, 56, .46);
+  backdrop-filter: blur(3px);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 60;
+  animation: modal-in .16s ease-out;
+}
+@keyframes modal-in { from { opacity: 0; } to { opacity: 1; } }
+.modal-card {
+  background: var(--card);
+  border: 3px solid var(--accent-soft);
+  border-radius: 22px;
+  padding: 22px 26px 18px;
+  width: min(420px, calc(100vw - 40px));
+  box-shadow: var(--shadow-lg);
+  animation: modal-pop .18s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes modal-pop { from { transform: translateY(10px) scale(.96); } to { transform: none; } }
+.modal-card h2 { margin: 0 0 8px; font-size: 19px; color: var(--accent-dark); }
+.modal-body { margin: 0 0 18px; color: var(--fg); font-size: 13.5px; line-height: 1.7; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.btn-danger {
+  background: linear-gradient(#d9534f, #b8403c);
+  border-color: #9c3633;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 0 #8d302d, var(--shadow-sm);
+}
+.btn-danger:hover { filter: brightness(1.06); }
+.btn-danger:focus-visible { outline: 3px solid #ffb4b0; outline-offset: 2px; }
+
   </style>
 </head>
 <body>
@@ -675,15 +708,15 @@ const N_CAFE = 5;
 const CAFE_CAP = [50, 100, 150, 200, 250];
 const CAFE_BASE_PRICE = [100, 300, 900, 2700, 8100];     // B_cafe 基础客单价
 const CAFE_ENV0 = [40, 55, 72, 92, 115];                 // 初始环境值
-const CAFE_EREF = [175, 415, 750, 1180, 1705];           // 环境参考值（满配 235/553/998/1571/2272 的 75%，取整到 5）
+const CAFE_EREF = [180, 415, 750, 1180, 1705];
 const CAFE_DECOR = [5, 10, 15, 20, 25];                  // 装修项目数
-const CAFE_LEVEL = [0.4776, 1.778, 6.2277, 21.4431, 66.5901]; // 整店价格水平 LEVEL（由 tests/balance.mjs 校准，v0.5 总 12.35h）
-const CAFE_UNLOCK_PRICE = [19720, 144500, 728790, 6075552];      // 猫咖 2~5 解锁价（同由校准产出）
+const CAFE_LEVEL = [0.4776, 3.7621, 13.5238, 24.6921, 116.0392]; // 整店价格水平 LEVEL（tests/balance.mjs 校准，v0.20 总 11.91h）
+const CAFE_UNLOCK_PRICE = [28050, 132967, 736780, 2482275];      // 猫咖 2~5 解锁价（同由校准产出）
 const CAFE_DEFAULT_NAME = ['我的猫咖', '猫咖分店 2', '猫咖分店 3', '猫咖分店 4', '猫咖分店 5'];
 
 // ── 心情与吸引力（计划书 4.1 / 4.2）───────────────────────────────────────
 const MOOD_MAX = 100;
-const MOOD_DECAY_PER_S = 0.01;    // 每秒衰减 0.01 点（100 → 0 需 2.78 小时）【待定参数】
+const MOOD_DECAY_PER_S = 0.014;   // 每秒衰减 0.014 点（100 → 0 约 1.98 小时；作者 m09603：稍微加快）
 const CLICK_RESTORE = 20;         // 每次点击回复 20 点【原始设定】
 // 猫玩具（v0.6）：每级把心情下降速率再降 10%，10 级 → 完全不下降
 const TOY_MOOD_DECAY_PER_LEVEL = 0.10;
@@ -752,11 +785,11 @@ const DEMAND_AUTOBATH_PER_MACHINE = 20;  // 自动洗澡机
 
 // ── 价格体系（计划书 4.6 / 6.3）─────────────────────────────────────────
 const ANCHOR = {
-  cat: 15, litter: 8, plant: 25,
+  cat: 15, litter: 8, plant: 314,
   // 装修：第 1 项 = 56 秒收入（猫咖1 ≈ 27 金币）；每级倍率 = decorGrowEnd +
   // (decorGrowStart - decorGrowEnd) * exp(-d / decorDecay)——作者 m03146：
   // 起始约 2 倍，随后逐级回落到约 1.3 倍，压低指数影响；项目少的猫咖天然停在 1.4~1.5 倍
-  decorBase: 56, decorGrowStart: 2.0, decorGrowEnd: 1.30, decorDecay: 3,
+  decorBase: 56, decorGrowStart: 2.35, decorGrowEnd: 1.42, decorDecay: 3,
   // 自动化设备（不直接创收）：锚定秒数显著高于创收设备，让玩家必须"攒一会儿"才能买
   scoop: 600, poopgen: 180, vacuum: 3600,
   broom: 20, hairbox: 30, roller: 120, workshop: 600,
@@ -764,6 +797,11 @@ const ANCHOR = {
   toys: 100,
 };
 const LADDER = 2000;              // 每条价格链 末件 ≈ 首件 × 2000
+const LADDER_LITTER = 600;        // 猫砂盆：50 级长链，末/首 压到 600 倍（作者 m09417）
+const GROWTH_PLANT = 4 / 3;       // 发电站逐级 +1/3（作者 m09417）
+const GROWTH_TOYS = 1.28;         // 猫玩具逐级约 ×1.28：48 → 61 → 79（作者 m09417）
+const TUB_GROWTH = 2.6;           // 浴盆逐级 ×2.6（严格 < 3 倍）
+const SHAMPOO_GROWTH = 2.4;       // 清洁剂逐级 ×2.4（严格 < 3 倍）
 const GROWTH_CAP = 1.30;          // 单件涨幅上限
 const GROWTH_FIXED = 1.30;        // 固定链条（发电站 / 收集箱 / 工坊 / 扫地机器人等）逐级增幅
 const AUTOBATH_CAT_MULT = 1.0;    // 自动洗澡机 = 该店最后一只猫的价格 × 1.0
@@ -807,10 +845,10 @@ const CAFE_ITEM_COUNT = {
 //   noBulk: true → 不提供"一次买 5 次"按钮（作者：扫地机器人只能一台一台买）
 const ITEM_SPECS = [
   { key: 'cat',      name: '小猫',         group: 'cat',   price: 'anchor', anchor: 'cat',      growth: 'ladder', count: 'cap',      env: 0,  demand: 0,  supply: 0, unlock: '' },
-  { key: 'plant',    name: '发电站',       group: 'power',   price: 'anchor', anchor: 'plant',    growth: 'fixed',  count: 'table',    env: -2,  demand: 0,  supply: PLANT_SUPPLY_PER_LEVEL, unlock: 'cat>=3' },
+  { key: 'plant',    name: '发电站',       group: 'power',   price: 'anchor', anchor: 'plant',    growth: 'fixed',  rate: GROWTH_PLANT, count: 'table',    env: -2,  demand: 0,  supply: PLANT_SUPPLY_PER_LEVEL, unlock: 'cat>=3' },
   { key: 'poopgen',  name: '猫屎发电机',   group: 'power',   price: 'anchor', anchor: 'poopgen',  growth: 'fixed',  count: 'table',    env: 0,  demand: 0,  supply: 0,  unlock: 'scoop>=1' },
 
-  { key: 'litter',   name: '猫砂盆',       group: 'poop',   price: 'anchor', anchor: 'litter',   growth: 'ladder', count: 'cap',      env: 2,  demand: 0,  supply: 0,  unlock: 'cat>=10' },
+  { key: 'litter',   name: '猫砂盆',       group: 'poop',   price: 'anchor', anchor: 'litter',   growth: 'ladder', ladder: LADDER_LITTER, count: 'cap',      env: 2,  demand: 0,  supply: 0,  unlock: 'cat>=10' },
   { key: 'scoop',    name: '自动铲屎器',   group: 'poop',   price: 'anchor', anchor: 'scoop',    growth: 'fixed',  count: 'table',    env: 0,  demand: DEMAND_SCOOP, supply: 0, unlock: 'litter_full' },
 
   { key: 'broom',    name: '扫把',         group: 'hair',   price: 'anchor', anchor: 'broom',    growth: 'fixed',  count: 'table',    env: 3,  demand: 0,  supply: 0,  unlock: 'cat>=5' },
@@ -826,7 +864,7 @@ const ITEM_SPECS = [
 
   // 猫玩具（v0.6）：每级让本店小猫的心情下降速率再降 TOY_MOOD_DECAY_PER_LEVEL（10%），
   // 买满 10 个 → 心情不再自然下降。价格逐级 ×2，不提供环境值（作者只定义了这一条效果）。
-  { key: 'toys',     name: '猫玩具',       group: 'toy',     price: 'anchor', anchor: 'toys',     growth: 'double', count: 'table',    env: 0,  demand: 0,  supply: 0,  unlock: 'cat>=1' },
+  { key: 'toys',     name: '猫玩具',       group: 'toy',     price: 'anchor', anchor: 'toys',     growth: 'fixed',  rate: GROWTH_TOYS, count: 'table',    env: 0,  demand: 0,  supply: 0,  unlock: 'cat>=1' },
 
   { key: 'decor',    name: '装修',         group: 'decor',   price: 'decor',  anchor: '',         growth: 'none',   count: 'decor',    env: 0,  demand: 0,  supply: 0,  unlock: 'cat>=1' },
 ];
@@ -851,7 +889,7 @@ const CAT_NAMES = [
 ];
 
 
-  Object.assign(exports, { VERSION, TICK_MS, MAX_SUBSTEP_S, SAVE_SECONDS, SAVE_KEY, SAVE_BAK_KEY, TIME_SCALES, DEFAULT_TIME_SCALE, N_CAFE, CAFE_CAP, CAFE_BASE_PRICE, CAFE_ENV0, CAFE_EREF, CAFE_DECOR, CAFE_LEVEL, CAFE_UNLOCK_PRICE, CAFE_DEFAULT_NAME, MOOD_MAX, MOOD_DECAY_PER_S, CLICK_RESTORE, TOY_MOOD_DECAY_PER_LEVEL, MOOD_CLICK_COOLDOWN_S, MOOD_GOOD_THRESHOLD, ATTRACT_GOOD, ATTRACT_LOW, ATTRACT_ZERO, SHAMPOO_BONUS_PER_LEVEL, ATTRACT_PER_MINUTE, FIRST_CUSTOMER_DELAY_S, SECONDS_PER_MINUTE, POOP_INTERVAL_S, HAIR_INTERVAL_S, DIRTY_INTERVAL_S, DIRT_POOP_PER_PILE, DIRT_POOP_CAP_PER_CAT, DIRT_HAIR_PER_UNIT, DIRT_HAIR_CAP_PER_CAT, DIRT_PER_DIRTY_CAT, LITTER_CAPACITY_PER_LEVEL, HAIRBOX_CAPACITY, BATH_SECONDS, AUTOBATH_TUB_PER_MACHINE, AUTOBATH_CAT_PER_MACHINE, AUTOBATH_SECONDS, TUB_RATIO, SHAMPOO_COUNT, FRAGRANCE_SECONDS_PER_LEVEL, FRAGRANCE_ATTRACT_BONUS, ENV_FLOOR, ENV_CEIL, WORKSHOP_BONUS_PER_LEVEL, WORKSHOP_HAIR_PER_LEVEL_S, WORKSHOP_SMOOTH_S, VACUUM_HAIR_PER_MACHINE_S, VACUUM_CAT_PER_MACHINE, PLANT_SUPPLY_PER_LEVEL, POOPGEN_SUPPLY_PER_CAT_LEVEL, DEMAND_SCOOP, DEMAND_WORKSHOP_PER_LEVEL, DEMAND_VACUUM_PER_MACHINE, DEMAND_AUTOBATH_PER_MACHINE, ANCHOR, LADDER, GROWTH_CAP, GROWTH_FIXED, AUTOBATH_CAT_MULT, DECOR_ENV_BASE, DECOR_ENV_STEP, OFFLINE_RATE, OFFLINE_CAP_HOURS, OFFLINE_STEP_S, CAFE_ITEM_COUNT, ITEM_SPECS, GROUP_ORDER, DECOR_NAMES, CAT_NAMES });
+  Object.assign(exports, { VERSION, TICK_MS, MAX_SUBSTEP_S, SAVE_SECONDS, SAVE_KEY, SAVE_BAK_KEY, TIME_SCALES, DEFAULT_TIME_SCALE, N_CAFE, CAFE_CAP, CAFE_BASE_PRICE, CAFE_ENV0, CAFE_EREF, CAFE_DECOR, CAFE_LEVEL, CAFE_UNLOCK_PRICE, CAFE_DEFAULT_NAME, MOOD_MAX, MOOD_DECAY_PER_S, CLICK_RESTORE, TOY_MOOD_DECAY_PER_LEVEL, MOOD_CLICK_COOLDOWN_S, MOOD_GOOD_THRESHOLD, ATTRACT_GOOD, ATTRACT_LOW, ATTRACT_ZERO, SHAMPOO_BONUS_PER_LEVEL, ATTRACT_PER_MINUTE, FIRST_CUSTOMER_DELAY_S, SECONDS_PER_MINUTE, POOP_INTERVAL_S, HAIR_INTERVAL_S, DIRTY_INTERVAL_S, DIRT_POOP_PER_PILE, DIRT_POOP_CAP_PER_CAT, DIRT_HAIR_PER_UNIT, DIRT_HAIR_CAP_PER_CAT, DIRT_PER_DIRTY_CAT, LITTER_CAPACITY_PER_LEVEL, HAIRBOX_CAPACITY, BATH_SECONDS, AUTOBATH_TUB_PER_MACHINE, AUTOBATH_CAT_PER_MACHINE, AUTOBATH_SECONDS, TUB_RATIO, SHAMPOO_COUNT, FRAGRANCE_SECONDS_PER_LEVEL, FRAGRANCE_ATTRACT_BONUS, ENV_FLOOR, ENV_CEIL, WORKSHOP_BONUS_PER_LEVEL, WORKSHOP_HAIR_PER_LEVEL_S, WORKSHOP_SMOOTH_S, VACUUM_HAIR_PER_MACHINE_S, VACUUM_CAT_PER_MACHINE, PLANT_SUPPLY_PER_LEVEL, POOPGEN_SUPPLY_PER_CAT_LEVEL, DEMAND_SCOOP, DEMAND_WORKSHOP_PER_LEVEL, DEMAND_VACUUM_PER_MACHINE, DEMAND_AUTOBATH_PER_MACHINE, ANCHOR, LADDER, LADDER_LITTER, GROWTH_PLANT, GROWTH_TOYS, TUB_GROWTH, SHAMPOO_GROWTH, GROWTH_CAP, GROWTH_FIXED, AUTOBATH_CAT_MULT, DECOR_ENV_BASE, DECOR_ENV_STEP, OFFLINE_RATE, OFFLINE_CAP_HOURS, OFFLINE_STEP_S, CAFE_ITEM_COUNT, ITEM_SPECS, GROUP_ORDER, DECOR_NAMES, CAT_NAMES });
 };
 __defs['i18n'] = function (exports, __require) {
 // =============================================================================
@@ -867,7 +905,7 @@ const LANG_KEY = 'nekocafe.lang';
 
 const ja = {
   'app.title': '猫カフェ救済計画',
-  'app.badge': '開発版 v0.19',
+  'app.badge': '開発版 v0.21',
   'scene.title': 'ステージ',
   'scene.hint': '背景・道具・ねこ・獲得コインの演出がここに表示されます',
   'scene.more': '+{n} 匹',
@@ -898,6 +936,10 @@ const ja = {
   'btn.save': 'セーブ',
   'btn.dev': '~ デバッグ',
   'btn.delete': 'データ削除',
+  'dialog.deleteTitle': 'セーブデータを削除しますか？',
+  'dialog.deleteBody': 'この猫カフェの記録がすべて消えます。元に戻せません。',
+  'dialog.cancel': 'やめる',
+  'dialog.deleteConfirm': '削除する',
   'toast.deleteArmed': 'もう一度押すとセーブを削除します',
   'toast.deleted': 'セーブデータを削除しました',
   'btn.buy': '{n} コイン',
@@ -970,7 +1012,7 @@ const ja = {
   'cats.tooltip': '{name}｜ごきげん {mood}%{dirty}{washed}',
 
   'item.lv': 'Lv {level} / {count}',
-  'item.env': '環境 +{n}',
+  'item.env': '環境 {n}',
   'item.demand': '消費 {n}',
   'item.supply': '供給 +{n}',
   'item.maxed': '上限まで購入済み',
@@ -1125,7 +1167,7 @@ const ja = {
 
 const zh = {
   'app.title': '猫咖拯救计划',
-  'app.badge': '开发版 v0.19',
+  'app.badge': '开发版 v0.21',
   'scene.title': '演出区',
   'scene.hint': '这里会显示背景、升级道具、小猫与实时获得的金币',
   'scene.more': '+{n} 只',
@@ -1156,6 +1198,10 @@ const zh = {
   'btn.save': '保存',
   'btn.dev': '~ 调试',
   'btn.delete': '删档',
+  'dialog.deleteTitle': '要删除存档吗？',
+  'dialog.deleteBody': '这家猫咖的所有记录都会被清除，无法恢复。',
+  'dialog.cancel': '取消',
+  'dialog.deleteConfirm': '确认删档',
   'toast.deleteArmed': '再点一次就会删除存档',
   'toast.deleted': '存档已删除',
   'btn.buy': '{n} 金币',
@@ -1220,7 +1266,7 @@ const zh = {
   'cats.tooltip': '{name}｜心情 {mood}%{dirty}{washed}',
 
   'item.lv': 'Lv {level} / {count}',
-  'item.env': '环境 +{n}',
+  'item.env': '环境 {n}',
   'item.demand': '耗电 {n}',
   'item.supply': '供电 +{n}',
   'item.maxed': '已买满',
@@ -1839,9 +1885,9 @@ __defs['economy'] = function (exports, __require) {
 // =============================================================================const C = __require('constants');const { powerState } = __require('power');
 // ── 猫价阶梯与派生价 ───────────────────────────────────────────────────────
 /** 每条价格链的逐件增幅，使末件 ≈ 首件 × LADDER（单件道具不涨价）。 */
-function ladderGrowth(cap) {
+function ladderGrowth(cap, ladder = C.LADDER) {
   if (cap <= 1) return 1;
-  return Math.min(C.GROWTH_CAP, Math.pow(C.LADDER, 1 / (cap - 1)));
+  return Math.min(C.GROWTH_CAP, Math.pow(ladder, 1 / (cap - 1)));
 }
 
 const catCap = (c) => C.CAFE_CAP[c];
@@ -1902,8 +1948,9 @@ function priceOf(c, spec, level) {
   switch (spec.price) {
     case 'anchor': {
       const base = C.ANCHOR[spec.anchor] * lv;
-      const growth = spec.growth === 'ladder' ? g
-        : spec.growth === 'fixed' ? C.GROWTH_FIXED
+      const gLadder = spec.ladder ? ladderGrowth(C.CAFE_CAP[c], spec.ladder) : g;
+      const growth = spec.growth === 'ladder' ? gLadder
+        : spec.growth === 'fixed' ? (spec.rate || C.GROWTH_FIXED)
           : spec.growth === 'double' ? (spec.doubleRate || 2)   // 作者 v0.6：前一级的约 2 倍
             : 1;
       return toCoins(base * Math.pow(growth, level));
@@ -1915,13 +1962,26 @@ function priceOf(c, spec, level) {
       for (let d = 0; d < level; d++) price *= decorRatio(nDecor, d);
       return toCoins(price);
     }
-    case 'tub':
-      // 第 k 个浴盆 = 第 10k 只猫的价格（原始设定明文）
-      return catPriceAt(c, 10 * (level + 1));
+    case 'tub': {
+      // 作者 m09417：逐级涨幅必须 < 3 倍。做法是把 N 个浴盆均匀摊在
+      // 「第 10 只猫 → 该店最后一只猫」之间，于是每级倍数 = g^((cap-10)/N) ≈ 1.4~1.5
+      const slots = Math.max(1, countOfSpec(c, { key: 'tub', count: 'table' }));
+      const cap = catCap(c);
+      const g = ladderGrowth(cap);
+      const even = Math.max(1, Math.round((cap - 10) / slots));
+      const capStep = Math.max(1, Math.floor(Math.log(2.9) / Math.log(g)));
+      const step = Math.min(even, capStep);
+      return catPriceAt(c, Math.min(cap, 10 + step * (level + 1)));
+    }
     case 'shampoo': {
-      // 第 k 瓶 = 第 min(15 + 10(k−1), 该店猫上限) 只猫的价格（封顶见计划书 4.6.4）
-      const n = Math.min(15 + 10 * level, catCap(c));
-      return catPriceAt(c, n);
+      // 作者 m09417：每级涨幅 < 3 倍。以第 15 只猫价为基准，每次往上跳 step 只猫，
+      // step 取 「均匀铺满」与「涨幅上限 2.9 倍」两者较小值
+      const cap = catCap(c);
+      const g = ladderGrowth(cap);
+      const even = Math.max(1, Math.round((cap - 15) / 5));
+      const capStep = Math.max(1, Math.floor(Math.log(2.9) / Math.log(g)));
+      const step = Math.min(even, capStep);
+      return catPriceAt(c, Math.min(cap, 15 + step * level));
     }
     case 'autobath': {
       // 第 k 台自动洗澡机 = 第 (cap × k / 台数) 只猫的价格
@@ -3017,6 +3077,7 @@ const mk = (tag, cls, text) => {
 
 const refs = { itemBtns: [], catBtns: [], dyn: {}, floatTop: {}, floatCafe: {} };
 let sig = '';
+let floatSig = '';
 let endingShown = false;
 let floatBound = false;
 let lastLang = getLang();          // 语言变了要重建顶栏（标签都是 t() 生成的静态文本）
@@ -3160,7 +3221,13 @@ function mountUI(game, actions) {
   }
   ctrlBtn(t('btn.save'), () => A.saveNow());
   ctrlBtn(`🌐 ${t('ui.lang')}`, () => A.toggleLang());          // 语言切换（默认日语）
-  ctrlBtn(t('btn.delete'), () => A.deleteSave());      // 删档（发布版也有，连点两次才生效）
+  ctrlBtn(t('btn.delete'), () => confirmDialog({
+    title: t('dialog.deleteTitle'),
+    body: t('dialog.deleteBody'),
+    confirmText: t('dialog.deleteConfirm'),
+    cancelText: t('dialog.cancel'),
+    onConfirm: () => A.deleteSaveNow(),
+  }));   // 删档（二次确认弹窗）
   if (DEV) ctrlBtn(t('btn.dev'), () => document.body.classList.toggle('dev-on'));
   top.appendChild(ctrl);
 
@@ -3183,7 +3250,8 @@ function mountUI(game, actions) {
 
 // ── 右下角的浮动镜像（滚动到顶栏消失时出现）─────────────────────────────────
 function buildFloatPanels() {
-  const side = $('sidebar');
+  // 侧栏每次重建都会清空 innerHTML，所以浮动块挂在 body 上，只按需重建
+  $('floatbar')?.remove();
   const bar = mk('div', 'floatbar');
   bar.id = 'floatbar';
 
@@ -3234,7 +3302,7 @@ function buildFloatPanels() {
   blockCafe.appendChild(cg);
   bar.appendChild(blockCafe);
 
-  side.appendChild(bar);
+  document.body.appendChild(bar);
 }
 
 /** 滚动时决定浮动块显隐：原顶栏完全离开视口 → 出现；回到可见 → 消失
@@ -3263,6 +3331,15 @@ function updateFloats() {
   void vb;
 }
 
+// ── 浮动块签名：只有这些变了才需要重建 DOM（其余情况只更新数字）──────────────
+function floatSignature(s) {
+  return [
+    getLang(),
+    G.activeCafe,
+    s.cafes.map((c) => (c.unlocked ? 1 : 0) + ':' + (c.named ? c.name : '')).join('~'),
+  ].join('|');
+}
+
 // ── 结构签名：决定是否重建面板 ────────────────────────────────────────────
 function signature(s) {
   const parts = [G.activeCafe, s.cafes.map((c) => (c.unlocked ? 1 : 0)).join(''), String(LANGS.indexOf(getLang()))];
@@ -3289,10 +3366,12 @@ function render(game, actions) {
     buildTabs(s);
     buildPanel(s);
     buildSidebar(s);
-    // 结构变了 → 浮动块也要重建（但保留 sidebar 里的容器）
-    const bar = $('floatbar');
-    if (bar) bar.remove();
-    buildFloatPanels();
+    // 结构变了：只有「语言·当前店·解锁·店名」变了才重建浮动块，否则只更新数值（避免闪一下）
+    const fsig = floatSignature(s);
+    if (fsig !== floatSig || !$('floatbar')) {
+      floatSig = fsig;
+      buildFloatPanels();
+    }
   }
   updateDynamic(s);
   if (s.flags.cleared && !endingShown) { endingShown = true; showEnding(s); }
@@ -3554,7 +3633,10 @@ function itemRow(d, c) {
   left.append(nameEl);
   left.append(mk('span', 'item-level', t('item.lv', { level: d.level, count: d.count })));
   const tags = [];
-  if (d.env) tags.push(t('item.env', { n: round1(d.env) }));
+  if (d.env) {
+    const envN = round1(d.env);
+    tags.push(t('item.env', { n: envN > 0 ? `+${envN}` : `${envN}` }));
+  }
   if (d.demand) tags.push(t('item.demand', { n: d.demand }));
   if (d.supply) tags.push(t('item.supply', { n: d.supply }));
   if (tags.length) left.append(mk('span', 'item-tags', tags.join(' · ')));
@@ -3618,6 +3700,36 @@ function buildUnlockGroup(panel, s) {
   }
   box.appendChild(items);
   panel.appendChild(box);
+}
+
+
+/** 二次确认弹窗（作者 m09417 第 2 条）：默认焦点在「取消」，确认按钮用醒目样式。 */
+function confirmDialog({ title, body, confirmText, cancelText, onConfirm }) {
+  const wrap = mk('div', 'modal');
+  const card = mk('div', 'modal-card');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.append(mk('h2', null, title), mk('p', 'modal-body', body));
+
+  const actions = mk('div', 'modal-actions');
+  const cancel = mk('button', 'btn', cancelText);
+  const confirm = mk('button', 'btn btn-danger', confirmText);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key === 'Enter' && document.activeElement === confirm) { e.preventDefault(); confirm.click(); }
+  };
+  cancel.addEventListener('click', close);
+  confirm.addEventListener('click', () => { close(); onConfirm(); });
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  document.addEventListener('keydown', onKey, true);
+
+  actions.append(cancel, confirm);
+  card.appendChild(actions);
+  wrap.appendChild(card);
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => cancel.focus());   // 默认停在「取消」
+  return wrap;
 }
 
 // ── 侧栏（统计 / 日志）────────────────────────────────────────────────────
@@ -4171,8 +4283,6 @@ function notify(key, params = null, kind = 'info') {
 const findCat = (state, cafeIndex, catId) =>
   state.cafes[cafeIndex]?.cats.find((c) => c.id === catId);
 
-let deleteArmedAt = 0;   // 删档二次确认的时间戳
-
 // ── 动作（UI 唯一入口）────────────────────────────────────────────────────
 const actions = {
   buy(cafeIndex, key, slot = null, times = 1) {
@@ -4272,17 +4382,10 @@ const actions = {
     return r;
   },
   /**
-   * 删档（作者 m09207 第 2 条）：连点两次才执行，避免误触。
-   * 只删存档键，语言键保留；删完立刻用新状态覆盖，避免刷新又读回旧档。
+   * 删档（作者 m09207 第 2 条 / m09417 第 2 条）：二次确认由 UI 弹窗负责，
+   * 这里只做真正的删除——清掉存档键，用全新状态覆盖，避免刷新又读回旧档。
    */
-  deleteSave() {
-    const now = Date.now();
-    if (!deleteArmedAt || now - deleteArmedAt > 3000) {
-      deleteArmedAt = now;
-      notify('toast.deleteArmed', null, 'warn');
-      return false;
-    }
-    deleteArmedAt = 0;
+  deleteSaveNow() {
     try {
       const ls = window.localStorage;
       ls.removeItem(C.SAVE_KEY);

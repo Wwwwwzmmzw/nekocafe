@@ -194,13 +194,13 @@ button.cats-mode {
 button.cats-mode:hover { color: var(--accent-dark); border-color: var(--accent); }
 
 /* 小猫网格：默认只露 3 行（作者 m04631 指定的默认展示形态），超出部分滚动 */
-.cat-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+.cat-grid { display: flex; flex-wrap: wrap; gap: 7px; padding: 6px 6px; }   /* 香环外扩 4px，四边留 6px（再留 2px 余量） */
 .cat-grid.compact {
-  --cat-row: 45px;   /* 单行小猫卡片实测高度；3 行 = 45*3 + 7*2 = 149px */
-  max-height: calc(var(--cat-row) * 3 + 7px * 2);
+  --cat-row: 45px;   /* 单行小猫卡片实测高度；3 行 = 45*3 + 7*2 + 上下留白 12px = 161px */
+  max-height: calc(var(--cat-row) * 3 + 7px * 2 + 12px);
   overflow-y: auto;
   overflow-x: hidden;
-  padding-right: 6px;
+  padding-right: 8px;   /* 给滚动条留位置（左右各 6px 里右侧再加 2px） */
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
@@ -925,7 +925,7 @@ const LANG_KEY = 'nekocafe.lang';
 
 const ja = {
   'app.title': '猫カフェ救済計画',
-  'app.badge': '開発版 v0.23',
+  'app.badge': '開発版 v0.24',
   'scene.title': 'ステージ',
   'scene.hint': '背景・道具・ねこ・獲得コインの演出がここに表示されます',
   'scene.more': '+{n} 匹',
@@ -1187,7 +1187,7 @@ const ja = {
 
 const zh = {
   'app.title': '猫咖拯救计划',
-  'app.badge': '开发版 v0.23',
+  'app.badge': '开发版 v0.24',
   'scene.title': '演出区',
   'scene.hint': '这里会显示背景、升级道具、小猫与实时获得的金币',
   'scene.more': '+{n} 只',
